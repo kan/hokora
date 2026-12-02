@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are the same. The attestations are now signed by
   `kan/tagpr-scripts/.github/workflows/build-go.yml`, so pass it to
   `gh attestation verify` with `--signer-workflow` (see the README).
+- **`modernc.org/sqlite` 1.62.0 → 1.63.0.** The bundled SQLite stays 3.54.1
+  and `modernc.org/libc` is unchanged. Connections are now opened with
+  `SQLITE_OPEN_NOMUTEX`, and a zero-length BLOB now reads as an empty
+  `[]byte` instead of nil. hokora goes through `database/sql` only, and its
+  BLOB columns are `NOT NULL` and never empty, so neither change affects it.
+  No hokora code changes.
 
 ## [0.5.4] - 2026-11-17
 
