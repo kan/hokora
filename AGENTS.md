@@ -910,7 +910,10 @@ git push -f origin vX.Y.Z
 - **呼ぶジョブには、権限を 4 つとも書く**(`actions: write` を含む)。run の開始時に、
   飛ばされるジョブの権限まで検査される
 - **`tagpr-label.yml` は、リリース PR のラベルの付け外しで共通の `tagpr-label.yml` を呼ぶ。**
-  `pull_request_target` で動き、何も checkout しない。`tagpr.yml` を名前と
+  `pull_request` で動き、何も checkout しない。**`pull_request_target` に戻さない**
+  (GitHub は 2026-12-02 から public repo の `pull_request_target` を既定のポリシーで止め、
+  run が `startup_failure` になる。共通の workflow も `pull_request` 以外の起動では落ちる。
+  kan/tagpr-scripts#18)。`tagpr.yml` を名前と
   `workflow_dispatch` で起動するので、`tagpr.yml` の名前を変えず、`workflow_dispatch` を
   外さない。動くのは開いているリリース PR のラベルだけである。マージ済みの PR に後から
   `enhancement` を付けたときなどは動かないので、`gh workflow run tagpr.yml --ref master` で
