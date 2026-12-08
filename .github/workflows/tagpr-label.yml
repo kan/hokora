@@ -4,8 +4,10 @@ name: tagpr-label
 # tagpr.yml を workflow_dispatch で起動して今のラベルの版に作り直す。中身は kan/tagpr-scripts の
 # 共通の workflow(scripts/tagpr/.github/workflows/tagpr-label.yml がその写し)。何も checkout
 # しない。扱いは tagpr-scripts の README の「The tagpr workflow」。
+# pull_request_target にしない(public repo では既定のポリシーで止まり startup_failure になる。
+# kan/tagpr-scripts#18)。
 on:
-  pull_request_target:
+  pull_request:
     types: [labeled, unlabeled]
 
 permissions:
@@ -14,7 +16,7 @@ permissions:
 jobs:
   rebuild:
     # **SHA は tagpr.yml と release.yml の呼ぶ行と同じにする**(AGENTS.md「scripts/tagpr」)。
-    uses: kan/tagpr-scripts/.github/workflows/tagpr-label.yml@f95892b128286dd1f84eea57f1e08a17e1f26eb3
+    uses: kan/tagpr-scripts/.github/workflows/tagpr-label.yml@be6095beb0c6fe918900c5e1d38f2309e0b94268
     permissions:
       actions: write        # tagpr.yml の起動
       pull-requests: write  # リリース PR を draft にする
