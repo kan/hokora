@@ -22,7 +22,10 @@
 - 値はどこにもキャッシュされません。
   呼び出すたびに、認証と取得の通信をします
 - TLS の検証を無効にする設定はありません
-- 通信は TLS 1.3 で、鍵交換には耐量子の X25519MLKEM768 を使います。
+- 通信は TLS 1.3 です。
+  Go SDK と `hokora-client` は、鍵交換に耐量子の X25519MLKEM768 を最優先で提示します。
+  提示するだけで、使うことは保証しません。
+  接続先が対応していないときや、アプリの GODEBUG の設定（環境変数、go.mod の `godebug` 行、`//go:debug`）で `tlsmlkem` を無効にしたときは、TLS 1.3 のまま従来の鍵交換で接続します。
   Go SDK の `WithHTTPClient` で自前の HTTP クライアントを渡したときは、その設定がそのまま使われます。
   その場合は `MinVersion` に `tls.VersionTLS13` を自分で指定してください。
   `CurvePreferences` は空のままにするか、`tls.X25519MLKEM768` を含めてください

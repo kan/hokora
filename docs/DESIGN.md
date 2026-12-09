@@ -214,9 +214,14 @@ Machine API と Web UI の listener は同じ `tls.Config`(`certReloader.tlsConf
 - **SDK の既定の `tls.Config` は `MinVersion: tls.VersionTLS13` だけを指定し、
   鍵交換は Go の既定に任せる。** X25519MLKEM768 を提示するかは GODEBUG `tlsmlkem` で
   決まり、その初期値は **アプリの go.mod の go 行** で決まる(1.23 以下なら 0)。
-  ただし SDK の module が `go 1.24` を宣言しているので、SDK を使うアプリの go 行は
-  1.24 以上になり、初期値は有効になる。無効になるのは、運用者が GODEBUG で
-  明示的に切ったときだけである
+  SDK の module が `go 1.24` を宣言しているので、SDK を使うアプリの go 行は
+  1.24 以上になる。ただし go 行だけでは決まらない。次のどれかがあると、
+  `tlsmlkem` は 0 になる
+  - 環境変数 `GODEBUG=tlsmlkem=0`
+  - アプリの go.mod の `godebug` 行(`godebug tlsmlkem=0`、`godebug default=go1.23` など)
+  - アプリの main パッケージの `//go:debug` ディレクティブ
+- **既定でも、使うことは保証しない。** サーバーが ML-KEM を持たない、または上の
+  設定で無効になっていると、TLS 1.3 のまま従来の鍵交換(X25519 など)で張る
 - **SDK でも `CurvePreferences` を明示しない。** Go 1.26 までは、明示したリストも
   `tlsmlkem` で絞り込まれる(明示が GODEBUG に勝つのは Go 1.27 から)。SDK が
   対応する Go 1.24〜1.26 では ML-KEM を守る効果が無く、既定が持つ P-256 などへの

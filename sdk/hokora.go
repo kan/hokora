@@ -198,9 +198,13 @@ func New(opts ...Option) (*Client, error) {
 //
 // It requires TLS 1.3, the only version with the X25519MLKEM768 hybrid
 // post-quantum key exchange. The key exchanges are left to Go's default, which
-// offers X25519MLKEM768 first. That default is on unless the tlsmlkem GODEBUG
-// setting turns it off: its initial value comes from the go line of the
-// application's go.mod, and this module's go 1.24 makes that at least 1.24.
+// offers X25519MLKEM768 first. The tlsmlkem GODEBUG setting can turn it off:
+// its initial value comes from the go line of the application's go.mod (this
+// module's go 1.24 makes that at least 1.24), but the GODEBUG environment
+// variable, a godebug line in the application's go.mod (including
+// "godebug default=go1.23") or a //go:debug directive overrides it. With
+// ML-KEM off, or against a server without it, the connection uses a classical
+// key exchange over TLS 1.3.
 //
 // CurvePreferences is deliberately not set. Up to Go 1.26 an explicit list is
 // still filtered by tlsmlkem, so it would not keep ML-KEM against
