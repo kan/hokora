@@ -165,7 +165,7 @@ gh attestation verify hokora_<version>_linux_amd64.tar.gz --repo kan/hokora \
 Up to 0.5.4 the archives were signed by another workflow: leave out
 `--signer-workflow` for them.
 
-From source (Go 1.27+; `go.mod` declares `toolchain go1.27.4`, which
+From source (Go 1.27+; `go.mod` declares `toolchain go1.27.5`, which
 `GOTOOLCHAIN=auto` fetches automatically):
 
 ```bash
