@@ -12,6 +12,8 @@ module github.com/kan/hokora/tools/release
 
 go 1.27.4
 
+toolchain go1.27.5
+
 tool (
 	github.com/Songmu/gocredits/cmd/gocredits
 	github.com/goreleaser/goreleaser/v2

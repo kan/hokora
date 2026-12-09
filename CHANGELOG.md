@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **The declared toolchain is now `go1.27.5`** (was `go1.27.4`). Go 1.27.5
+  (released 2026-12-08) contains security fixes to `net/http`, which hokora
+  uses for the Machine API and the Web UI, to `encoding/json`, which the
+  Machine API, the admin socket, the audit log and the SDK use, and to
+  `encoding/json/v2`, `mime` and `mime/multipart`. The `go` lines are
+  unchanged; the SDK module still declares `go 1.24`.
+
 ## [0.5.5] - 2026-12-08
 
 ### Changed
