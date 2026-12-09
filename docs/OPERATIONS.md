@@ -47,6 +47,11 @@ revoke の限界）を誤解しないよう、まず `docs/THREAT_MODEL.md` を�
   `LimitMEMLOCK=infinity` が要る（§2）。
 - **TLS 証明書ディレクトリには `cert.pem` と `key.pem` を置く。** 証明書取得は
   **別ホスト**の certbot が行う（§7）。
+- **Machine API と Web UI は TLS 1.3 だけを受け付ける。** 監視や疎通確認で
+  直接つなぐ道具も TLS 1.3 を話せる必要がある（OpenSSL 1.1.1 以降の curl など）。
+  耐量子の鍵交換（X25519MLKEM768）になるかはクライアントの TLS 実装による
+  （OpenSSL なら 3.5 以降）。SDK と `hokora-client` は提示する。アプリやクライアントの
+  環境に GODEBUG `tlsmlkem=0` を設定しない（THREAT_MODEL §5.2）。
 - クライアント側の credential は `/etc/hokora/credentials`（0600 root:root）。
 
 ---

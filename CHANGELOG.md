@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The server accepts TLS 1.3 only**, on both the Machine API and the Web UI
+  (was TLS 1.2 and later). The X25519MLKEM768 hybrid post-quantum key exchange
+  exists only in TLS 1.3, so a TLS 1.2 connection fell back to classical ECDHE,
+  which traffic recorded today could be decrypted with later. This closes the
+  TLS 1.2 path only: a client without ML-KEM support (e.g. OpenSSL before 3.5)
+  still connects over TLS 1.3 with a classical key exchange. Clients that
+  connect directly (monitoring, `curl`) need TLS 1.3, e.g. OpenSSL 1.1.1 or
+  later; `hokora-client` and the SDK already use it.
+- **The SDK's default client requires TLS 1.3** (was TLS 1.2 and later), so
+  a connection can no longer fall back to TLS 1.2, which has no post-quantum
+  key exchange. Key exchanges are still Go's default, which offers
+  X25519MLKEM768 first. A client passed with `WithHTTPClient` is used as-is;
+  see the [SDK README](https://github.com/kan/hokora/blob/master/sdk/README.md).
+
 ### Security
 
 - **The declared toolchain is now `go1.27.5`** (was `go1.27.4`). Go 1.27.5

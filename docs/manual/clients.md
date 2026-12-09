@@ -22,6 +22,10 @@
 - 値はどこにもキャッシュされません。
   呼び出すたびに、認証と取得の通信をします
 - TLS の検証を無効にする設定はありません
+- 通信は TLS 1.3 で、鍵交換には耐量子の X25519MLKEM768 を使います。
+  Go SDK の `WithHTTPClient` で自前の HTTP クライアントを渡したときは、その設定がそのまま使われます。
+  その場合は `MinVersion` に `tls.VersionTLS13` を自分で指定してください。
+  `CurvePreferences` は空のままにするか、`tls.X25519MLKEM768` を含めてください
 
 ## credential を置く
 

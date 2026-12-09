@@ -1,6 +1,7 @@
 package hokora
 
 import (
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -271,12 +272,20 @@ func newFakeClient(t *testing.T, f *fakeServer, opts ...Option) *Client {
 	srv := httptest.NewTLSServer(f.handler(t))
 	t.Cleanup(srv.Close)
 
+	return newTrustedClient(t, srv, append([]Option{WithCredentials(f.clientID, f.clientSecret)}, opts...)...)
+}
+
+// newTrustedClient は、起動済みの TLS サーバー srv を信頼する Client を返す。
+// opts は既定のオプションの後に適用される。
+func newTrustedClient(t *testing.T, srv *httptest.Server, opts ...Option) *Client {
+	t.Helper()
+
 	pool := x509.NewCertPool()
 	pool.AddCert(srv.Certificate())
 
 	base := []Option{
 		WithAddress(srv.URL),
-		WithCredentials(f.clientID, f.clientSecret),
+		WithCredentials("app", "secret"),
 		WithProject("myapp"), WithEnv("prod"),
 		WithRootCAs(pool),
 	}
@@ -475,6 +484,97 @@ func TestTLSVerificationIsEnforced(t *testing.T) {
 		t.Fatal("Fetch succeeded against an untrusted certificate")
 	}
 
+}
+
+// **既定の HTTP クライアントは defaultTLSConfig の設定で張る**(issue #67)。
+//
+// tls_test.go の handshake のテストは go1.25 以上でしか走らない
+// (ConnectionState.CurveID のため)。go1.24 でビルドされる SDK でも、
+// 下限の TLS 1.3 と RootCAs の受け渡しが New の組み立てで落ちていないことを、
+// 設定値で固定する。CurvePreferences を空に保つのは意図である
+// (defaultTLSConfig の godoc。明示すると GODEBUG で絞られ、フォールバックも消える)。
+func TestNewDefaultTLSConfig(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		rootCAs *x509.CertPool
+	}{
+		{"system roots", nil},
+		{"with root cas", x509.NewCertPool()},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			opts := []Option{
+				WithAddress("https://hokora.example.com:9443"),
+				WithCredentials("id", "sec"),
+				WithProject("myapp"), WithEnv("prod"),
+			}
+			if tt.rootCAs != nil {
+				opts = append(opts, WithRootCAs(tt.rootCAs))
+			}
+			client, err := New(opts...)
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+
+			tr, ok := client.http.Transport.(*http.Transport)
+			if !ok {
+				t.Fatalf("transport type = %T, want *http.Transport", client.http.Transport)
+			}
+			cfg := tr.TLSClientConfig
+			if cfg == nil {
+				t.Fatal("the default transport has no tls config")
+			}
+			if cfg.MinVersion != tls.VersionTLS13 {
+				t.Errorf("MinVersion = %#x, want %#x (tls 1.3)", cfg.MinVersion, tls.VersionTLS13)
+			}
+			if cfg.RootCAs != tt.rootCAs {
+				t.Errorf("RootCAs = %p, want %p", cfg.RootCAs, tt.rootCAs)
+			}
+			if len(cfg.CurvePreferences) != 0 {
+				t.Errorf("CurvePreferences = %v, want the go default (empty)", cfg.CurvePreferences)
+			}
+			if cfg.InsecureSkipVerify {
+				t.Error("the default client skips certificate verification")
+			}
+		})
+	}
+}
+
+// **WithHTTPClient のクライアントは、そのまま使う。** 既定の TLS 設定
+// (defaultTLSConfig)で上書きも補完もしない(godoc の約束)。
+func TestWithHTTPClientIsUsedAsIs(t *testing.T) {
+	t.Parallel()
+
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12} //nolint:gosec // G402: 利用者の設定が書き換えられないことを確かめるための値である
+	tr := &http.Transport{TLSClientConfig: tlsConfig}
+	custom := &http.Client{Transport: tr}
+
+	client, err := New(
+		WithAddress("https://hokora.example.com:9443"),
+		WithCredentials("id", "sec"),
+		WithProject("myapp"), WithEnv("prod"),
+		WithRootCAs(x509.NewCertPool()),
+		WithHTTPClient(custom),
+	)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	if client.http != custom {
+		t.Fatal("New did not use the client given with WithHTTPClient")
+	}
+	if tr.TLSClientConfig != tlsConfig {
+		t.Fatal("New replaced the tls config of the given client")
+	}
+	if tlsConfig.MinVersion != tls.VersionTLS12 || tlsConfig.RootCAs != nil {
+		t.Errorf("New modified the given tls config: MinVersion = %#x, RootCAs = %p",
+			tlsConfig.MinVersion, tlsConfig.RootCAs)
+	}
 }
 
 // ---- テスト補助 ----

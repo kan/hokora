@@ -113,9 +113,21 @@ func (r *certReloader) Reload() error {
 }
 
 // tlsConfig は handshake ごとに現行の証明書を引く設定を返す。
+//
+// **下限は TLS 1.3。** 耐量子の鍵交換(X25519MLKEM768)は TLS 1.3 にしか無く、
+// TLS 1.2 で張られると従来の ECDHE だけになる。録っておいて後で解読する攻撃に
+// 対して、TLS 1.2 へ落ちる経路を塞ぐ。**塞ぐのは TLS 1.2 の経路だけである。**
+// TLS 1.3 でも、ML-KEM を持たないクライアントとは下のとおり従来の鍵交換で張る。
+// Web UI も同じ設定を使う(対象はモダンブラウザなので TLS 1.3 で足りる)。
+//
+// CurvePreferences は既定のままにする。Go の既定は X25519MLKEM768 を最優先に
+// 選び、それを提示しないクライアントとは従来の曲線で張る。サーバー側で
+// 耐量子の鍵交換だけに絞ると、OpenSSL 3.5 未満の curl など、ML-KEM を持たない
+// クライアントが接続できなくなる。SDK と hokora-client は TLS 1.3 を必須にし、
+// Go の既定で X25519MLKEM768 を提示する(sdk の defaultTLSConfig)。
 func (r *certReloader) tlsConfig() *tls.Config {
 	return &tls.Config{
-		MinVersion: tls.VersionTLS12,
+		MinVersion: tls.VersionTLS13,
 		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 			return r.current.Load(), nil
 		},

@@ -461,6 +461,15 @@ func TestRunServerWiresEachMuxToItsOwnListener(t *testing.T) {
 			}
 		})
 	}
+
+	// **組み上がった両方の listener が TLS 1.2 以下を拒否する**(issue #67)。
+	// server_test.go は certReloader の設定と単独の listener を見ており、
+	// runServer がその設定を両方の listener に渡していることは見ていない。
+	for name, addr := range map[string]string{"machine api": addrs.Machine, "web ui": addrs.UI} {
+		t.Run(name+" rejects tls 1.2", func(t *testing.T) {
+			assertRejectsTLS12(t, addr)
+		})
+	}
 }
 
 // init は初期 admin を作り、パスワードを一度だけ表示する(Q3)。
