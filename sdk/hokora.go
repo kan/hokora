@@ -133,7 +133,10 @@ func WithRootCAs(pool *x509.CertPool) Option {
 // WithHTTPClient uses a caller-provided HTTP client instead of the default.
 //
 // The provided client's TLS configuration is used as-is; WithRootCAs is
-// ignored when this option is set.
+// ignored when this option is set. So is the default's requirement of TLS 1.3,
+// the only version with the X25519MLKEM768 post-quantum key exchange: set
+// MinVersion to tls.VersionTLS13 yourself to keep it, and leave
+// CurvePreferences empty or include tls.X25519MLKEM768 in it.
 func WithHTTPClient(client *http.Client) Option {
 	return func(c *config) { c.httpClient = client }
 }
@@ -183,15 +186,35 @@ func New(opts ...Option) (*Client, error) {
 		httpClient = &http.Client{
 			Timeout: defaultTimeout,
 			Transport: &http.Transport{
-				TLSClientConfig: &tls.Config{
-					MinVersion: tls.VersionTLS12,
-					RootCAs:    cfg.rootCAs,
-				},
+				TLSClientConfig: defaultTLSConfig(cfg.rootCAs),
 			},
 		}
 	}
 
 	return &Client{cfg: cfg, http: httpClient}, nil
+}
+
+// defaultTLSConfig is the TLS configuration of the default HTTP client.
+//
+// It requires TLS 1.3, the only version with the X25519MLKEM768 hybrid
+// post-quantum key exchange. The key exchanges are left to Go's default, which
+// offers X25519MLKEM768 first. The tlsmlkem GODEBUG setting can turn it off:
+// its initial value comes from the go line of the application's go.mod (this
+// module's go 1.24 makes that at least 1.24), but the GODEBUG environment
+// variable, a godebug line in the application's go.mod (including
+// "godebug default=go1.23") or a //go:debug directive overrides it. With
+// ML-KEM off, or against a server without it, the connection uses a classical
+// key exchange over TLS 1.3.
+//
+// CurvePreferences is deliberately not set. Up to Go 1.26 an explicit list is
+// still filtered by tlsmlkem, so it would not keep ML-KEM against
+// GODEBUG=tlsmlkem=0, and it would drop the other key exchanges the default
+// falls back to.
+func defaultTLSConfig(rootCAs *x509.CertPool) *tls.Config {
+	return &tls.Config{
+		MinVersion: tls.VersionTLS13,
+		RootCAs:    rootCAs,
+	}
 }
 
 // resolveConfig fills the blanks in cfg from the credentials file and the

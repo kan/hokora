@@ -41,5 +41,19 @@ This SDK does not defend against an attacker who has your application's OS user
 process memory. It cannot stop the OS from writing memory to disk via swap, core
 dumps, or kernel crash dumps, and `Zero` is best-effort (values obtained through
 `GetString` are immutable Go strings and cannot be overwritten). It never
-disables TLS verification. See the project's
+disables TLS verification.
+
+The default client requires TLS 1.3, the only version with post-quantum key
+exchange, and leaves the key exchanges to Go's default, which offers the
+X25519MLKEM768 hybrid key exchange first. Offering it does not guarantee it:
+against a server without ML-KEM, or with `tlsmlkem=0` set for your
+application, the connection uses a classical key exchange over TLS 1.3. Do not
+turn `tlsmlkem` off, whether through the `GODEBUG` environment variable, a
+`godebug` line in your go.mod (`godebug default=go1.23` does it too) or a
+`//go:debug` directive. A client passed with
+`WithHTTPClient` is used as-is: set `MinVersion: tls.VersionTLS13` yourself
+to keep this, and leave `CurvePreferences` empty or include
+`tls.X25519MLKEM768` in it.
+
+See the project's
 [threat model](https://github.com/kan/hokora/blob/master/docs/THREAT_MODEL.md).

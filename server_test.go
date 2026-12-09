@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"log/slog"
 	"math/big"
 	"net"
@@ -18,6 +19,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	sdk "github.com/kan/hokora/sdk"
 )
 
 // newTestLogger は出力先を指定したロガーを返す。
@@ -463,9 +466,10 @@ func fetchServerCert(t *testing.T, addr string) *x509.Certificate {
 
 // ---- TLS の下限バージョン ----
 
-// **TLS 1.2 未満を受け付けない。** MinVersion を設定し忘れると、Go は
-// 過去の既定へは戻らないものの、設定の意図が実装から消えたことに気付けない。
-// 下限は listener の設定そのものなので、値として固定する。
+// **TLS 1.3 未満を受け付けない。** 耐量子の鍵交換は TLS 1.3 にしか無いため
+// (server.go の tlsConfig)。MinVersion を外すと Go の既定の TLS 1.2 に戻り、
+// 従来の ECDHE で張られる経路ができる。下限は listener の設定そのものなので、
+// 値として固定する。
 func TestTLSConfigMinVersion(t *testing.T) {
 	t.Parallel()
 
@@ -473,8 +477,8 @@ func TestTLSConfigMinVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newCertReloader: %v", err)
 	}
-	if got := r.tlsConfig().MinVersion; got != tls.VersionTLS12 {
-		t.Errorf("MinVersion = %#x, want %#x (tls 1.2)", got, tls.VersionTLS12)
+	if got := r.tlsConfig().MinVersion; got != tls.VersionTLS13 {
+		t.Errorf("MinVersion = %#x, want %#x (tls 1.3)", got, tls.VersionTLS13)
 	}
 }
 
@@ -485,7 +489,7 @@ func TestTLSConfigMinVersion(t *testing.T) {
 // 実装(GetCertificate ではなく Certificates に入れる)だと、Reload しても
 // handshake で出てくる証明書は古いままになる。**そこは単体テストを素通りする。**
 //
-// 同じ listener で、TLS 1.1 の handshake が拒否されることも確かめる。
+// 同じ listener で、TLS 1.2 の handshake が拒否されることも確かめる。
 func TestTLSListenerServesTheReloadedCertificate(t *testing.T) {
 	t.Parallel()
 
@@ -524,15 +528,100 @@ func TestTLSListenerServesTheReloadedCertificate(t *testing.T) {
 		t.Errorf("served common name after reload = %q, want after", got)
 	}
 
-	// TLS 1.1 は handshake の時点で拒否される。
+	// TLS 1.2 以下は handshake の時点で拒否される。
+	assertRejectsTLS12(t, addr)
+}
+
+// assertRejectsTLS12 は、addr の listener が TLS 1.2 以下の handshake を
+// 版の不一致で拒否することを確かめる。
+//
+// **エラーの種類まで見る。** 接続先の誤りやタイムアウトなど、別の理由の
+// 失敗を「拒否された」と数えると、下限が外れても気付けない。
+func assertRejectsTLS12(t *testing.T, addr string) {
+	t.Helper()
+
 	dialer := &tls.Dialer{Config: &tls.Config{
 		InsecureSkipVerify: true,             //nolint:gosec // G402: 下限バージョンの検査であり、証明書検証は本題ではない
 		MinVersion:         tls.VersionTLS10, //nolint:gosec // G402: 古い版が拒否されることを確かめるための意図的な設定である
-		MaxVersion:         tls.VersionTLS11,
+		MaxVersion:         tls.VersionTLS12,
 	}}
 	conn, err := dialer.DialContext(t.Context(), "tcp", addr)
 	if err == nil {
 		_ = conn.Close()
-		t.Error("the listener completed a tls 1.1 handshake")
+		t.Errorf("%s completed a tls 1.2 handshake", addr)
+		return
+	}
+	if !strings.Contains(err.Error(), "protocol version") {
+		t.Errorf("handshake with %s failed with %v, want a tls protocol version failure", addr, err)
+	}
+}
+
+// **SDK と稼働中の listener は、耐量子の鍵交換(X25519MLKEM768)で張る**
+// (issue #67)。
+//
+// サーバーの tls.Config と SDK の tls.Config は別々に組み立てられ、どちらかの
+// 変更(MinVersion の引き下げ、CurvePreferences の絞り込み)で黙って従来の
+// 鍵交換に落ちうる。設定値を見るだけでは、両者の組み合わせで何が選ばれるかは
+// 分からないので、本物の listener に SDK で接続し、handshake の結果を見る。
+func TestSDKNegotiatesPostQuantumKeyExchange(t *testing.T) {
+	t.Parallel()
+
+	certs, err := newCertReloader(newTestTLSDir(t), discardLogger())
+	if err != nil {
+		t.Fatalf("newCertReloader: %v", err)
+	}
+
+	// SDK は最初に /v1/auth/token を叩く。handshake の結果を控えて 401 を返す。
+	states := make(chan tls.ConnectionState, 1)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/auth/token", func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS != nil {
+			select {
+			case states <- *r.TLS:
+			default:
+			}
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+
+	srv, ln, err := startTLSListener(t.Context(), listenerSpec{
+		name:    "test",
+		addr:    "127.0.0.1:0",
+		handler: mux,
+	}, certs, discardLogger())
+	if err != nil {
+		t.Fatalf("startTLSListener: %v", err)
+	}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
+	addr := ln.Addr().String()
+	pool := x509.NewCertPool()
+	pool.AddCert(fetchServerCert(t, addr))
+
+	client, err := sdk.New(
+		sdk.WithAddress("https://"+addr),
+		sdk.WithCredentials("app", "secret"),
+		sdk.WithProject("myapp"), sdk.WithEnv("prod"),
+		sdk.WithRootCAs(pool),
+	)
+	if err != nil {
+		t.Fatalf("sdk.New: %v", err)
+	}
+	if _, err := client.Fetch(t.Context()); !errors.Is(err, sdk.ErrUnauthorized) {
+		t.Fatalf("Fetch error = %v, want ErrUnauthorized", err)
+	}
+
+	var state tls.ConnectionState
+	select {
+	case state = <-states:
+	default:
+		t.Fatal("the handler did not see a tls connection")
+	}
+	if state.Version != tls.VersionTLS13 {
+		t.Errorf("tls version = %#x, want %#x (tls 1.3)", state.Version, tls.VersionTLS13)
+	}
+	if state.CurveID != tls.X25519MLKEM768 {
+		t.Errorf("key exchange = %v, want %v", state.CurveID, tls.X25519MLKEM768)
 	}
 }

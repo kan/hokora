@@ -201,6 +201,33 @@ Let's Encrypt の DNS-01 チャレンジには DNS プロバイダの API 認証
 
 THREAT_MODEL §5.2 を参照。
 
+### 3.9 TLS の版と鍵交換
+
+Machine API と Web UI の listener は同じ `tls.Config`(`certReloader.tlsConfig()`)を使う。
+
+- **`MinVersion` は `tls.VersionTLS13`。** 耐量子のハイブリッド鍵交換
+  (X25519MLKEM768)は TLS 1.3 にしか無い(THREAT_MODEL §5.2)。塞ぐのは
+  TLS 1.2 へ落ちる経路だけで、耐量子になるかはクライアントにもよる
+- **`CurvePreferences` は指定しない。** Go の既定は X25519MLKEM768 を最優先に選ぶ。
+  サーバー側で耐量子の鍵交換だけに絞ると、ML-KEM を持たないクライアント
+  (OpenSSL 3.5 未満の curl など)が接続できなくなる
+- **SDK の既定の `tls.Config` は `MinVersion: tls.VersionTLS13` だけを指定し、
+  鍵交換は Go の既定に任せる。** X25519MLKEM768 を提示するかは GODEBUG `tlsmlkem` で
+  決まり、その初期値は **アプリの go.mod の go 行** で決まる(1.23 以下なら 0)。
+  SDK の module が `go 1.24` を宣言しているので、SDK を使うアプリの go 行は
+  1.24 以上になる。ただし go 行だけでは決まらない。次のどれかがあると、
+  `tlsmlkem` は 0 になる
+  - 環境変数 `GODEBUG=tlsmlkem=0`
+  - アプリの go.mod の `godebug` 行(`godebug tlsmlkem=0`、`godebug default=go1.23` など)
+  - アプリの main パッケージの `//go:debug` ディレクティブ
+- **既定でも、使うことは保証しない。** サーバーが ML-KEM を持たない、または上の
+  設定で無効になっていると、TLS 1.3 のまま従来の鍵交換(X25519 など)で張る
+- **SDK でも `CurvePreferences` を明示しない。** Go 1.26 までは、明示したリストも
+  `tlsmlkem` で絞り込まれる(明示が GODEBUG に勝つのは Go 1.27 から)。SDK が
+  対応する Go 1.24〜1.26 では ML-KEM を守る効果が無く、既定が持つ P-256 などへの
+  戻り先と、Go 1.26 で既定に入った SecP256r1MLKEM768 などを外すだけになる
+- `WithHTTPClient` で渡された client の設定には手を加えない
+
 ---
 
 ## 4. アーキテクチャ
