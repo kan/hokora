@@ -249,6 +249,9 @@
     `static/bfcache.js` で `pageshow` の `persisted` を検出する。
     **平文ページ(`data-bfcache="replace"`)は、DOM を消してから
     `location.replace()` で安全な GET URL へ退避する。**
+    **平文ページは、読み込み時に `history.replaceState` で履歴エントリの URL を
+    安全な GET URL に書き換えておく。** Chrome は POST のレスポンスを bfcache に
+    載せないため、`pageshow` だけでは「戻る」で発火せず、POST の再送になる。
     **`location.reload()` は POST 結果ページで再送確認を招くため使わない。**
     通常のページは `reload` でよい。
     **これは「JS は原則不要」の明示的な例外。** CSP を維持するため
@@ -928,7 +931,8 @@ git push -f origin vX.Y.Z
 - **action は `.github/workflows/actions.lock`(workflow lockfile)でコミットに
   固定する。** `uses:` は完全な版のタグ(`@v7.0.1`)で書く。SHA を直接書かない
   (例外は別の repo の reusable workflow を呼ぶ行で、lockfile が固定しないので SHA で
-  書く。今あるのは `tagpr.yml` と `tagpr-label.yml` の 1 行ずつ。「scripts/tagpr」節)。tagpr など、共通の
+  書く。今あるのは `tagpr.yml` と `tagpr-label.yml` に 1 行ずつと、`release.yml` に 2 行。
+  「scripts/tagpr」節)。tagpr など、共通の
   workflow の中の action は tagpr-scripts の `actions.lock` が固定する。
   Actions は lockfile にある commit で動かし、`verify-lockfile.yml` が PR と
   master への push で `gh actions-lock --verify` を走らせる
@@ -980,13 +984,10 @@ git push -f origin vX.Y.Z
 
 ## 作業の進め方
 
-`docs/ROADMAP.md` に従う。**マイルストーンを飛ばさない。**
+`docs/ROADMAP.md` に従う。M1(基盤)〜 M7(リリース準備)は完了した。
+以降の作業は、ROADMAP の Phase 2 / Phase 3 に従う。
 
-M1(基盤) → M2(暗号)→ **M3(seal/unseal・監査コア・トークン基盤)** →
-**M4(認証・境界)** → **M5(Web UI)** → M6(クライアント・Runbook)→
-M7(リリース準備)
-
-**M4 と M5 が最重要。**
+**認証・境界(M4)と Web UI(M5)の領域が最重要。**
 
 ### コミット
 
@@ -1004,7 +1005,8 @@ M7(リリース準備)
 編集が競合する)。
 
 1. **`make all`**(`toolchain-check` → `fmt-check` → `tidy-check` → `docs-check` → `vet` → `lint` → `test` → `build`)を通す。
-   `.github/workflows/ci.yml` の test / lint ジョブと同じ内容なので、ここで落ちるものは push
+   `.github/workflows/ci.yml` の test / lint ジョブと同じ内容
+   (test ジョブの `node scripts/tagpr/verify-subtree.mjs` を除く)なので、ここで落ちるものは push
    しても落ちる。**依存を足した / 更新したときは `make vuln` も回す**
    (脆弱性検査は `vuln.yml` に分離してあり、`make all` には含まれない)。
    **`.goreleaser.yaml` か `tools/release/` を変えたときは `make goreleaser-check` も回す**
