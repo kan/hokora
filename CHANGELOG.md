@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The files in a release archive are now in a directory named after the
+  archive** (`hokora_<version>_linux_<arch>/`,
+  `hokora-client_<version>_linux_<arch>/`); they used to be at the top level.
+  Scripts that download and unpack an archive have to be changed. The names
+  of the archives and the way the binaries are built are the same. The
+  archives now also contain `CHANGELOG.md`.
+
 ## [0.6.0] - 2026-12-09
 
 ### Changed

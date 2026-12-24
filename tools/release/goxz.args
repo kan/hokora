@@ -1,0 +1,16 @@
+# What a release builds: one line is the arguments of one goxz run, and makes the archives of
+# one binary. The rules are in scripts/tagpr/README.md ("The Go release workflows").
+# build-goxz.sh reads it, in the release (build-go.yml) and in `make release-build` alike.
+#
+# hokora targets Linux servers only (mlockall / unix sockets / systemd), so only Linux
+# amd64 / arm64 are built. modernc.org/sqlite is pure Go, and build-goxz.sh turns CGO off, so
+# the binaries are static.
+#
+# goxz adds LICENSE, CREDITS, README.md and CHANGELOG.md to each archive on its own. CREDITS
+# holds the licenses of the root module's dependencies (the whole module graph, so more than
+# either binary links); NOTICE lists what each one links.
+
+# The server (links SQLite + argon2)
+-n hokora -os linux -arch amd64,arm64 -include NOTICE,docs/OPERATIONS.md,docs/THREAT_MODEL.md .
+# The app-host client (standard library only)
+-n hokora-client -os linux -arch amd64,arm64 -include NOTICE ./cmd/hokora-client

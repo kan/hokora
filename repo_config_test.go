@@ -234,16 +234,14 @@ func goModTools(t *testing.T, file string) []string {
 	return tools
 }
 
-// **goreleaser を tools/go.mod に入れない**(AGENTS.md「ツール依存」)。同じ
-// module に置くと MVS で golangci-lint の依存版が引き上げられ、goreleaser の
-// 更新が lint を動かす(一度入れて viper や prometheus の版が動いた)。
+// **リリースのツールを tools/go.mod に入れない**(AGENTS.md「ツール依存」)。同じ
+// module に置くと MVS で golangci-lint の依存版が引き上げられ、リリースのツールの
+// 更新が lint を動かす(一度 goreleaser を入れて viper や prometheus の版が動いた)。
 //
-// tool ディレクティブだけでなく、require に goreleaser の module が現れない
+// tool ディレクティブだけでなく、require にリリースのツールの module が現れない
 // ことも見る(tool を消しても require が残れば build list は共有されたまま)。
 func TestReleaseToolIsIsolatedFromLintTools(t *testing.T) {
 	t.Parallel()
-
-	const goreleaser = "github.com/goreleaser/goreleaser/v2"
 
 	tests := []struct {
 		file string
@@ -254,14 +252,17 @@ func TestReleaseToolIsIsolatedFromLintTools(t *testing.T) {
 			"golang.org/x/vuln/cmd/govulncheck",
 		}},
 		// gocredits もリリースのツール(CREDITS の生成)なので、こちらに置く
-		{"tools/release/go.mod", []string{"github.com/Songmu/gocredits/cmd/gocredits", goreleaser}},
+		{"tools/release/go.mod", []string{
+			"github.com/Songmu/gocredits/cmd/gocredits",
+			"github.com/Songmu/goxz/cmd/goxz",
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {
 			t.Parallel()
 			if got := goModTools(t, tt.file); !slices.Equal(got, tt.want) {
 				t.Errorf("%s tools = %v, want %v\n"+
-					"lint / vuln tools and goreleaser live in separate modules so that they "+
+					"lint / vuln tools and release tools live in separate modules so that they "+
 					"do not share a build list (AGENTS.md)", tt.file, got, tt.want)
 			}
 		})
@@ -271,8 +272,14 @@ func TestReleaseToolIsIsolatedFromLintTools(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read tools/go.mod: %v", err)
 	}
-	if strings.Contains(string(b), "github.com/goreleaser/goreleaser") {
-		t.Errorf("tools/go.mod mentions goreleaser; it belongs in tools/release/go.mod only (AGENTS.md)")
+	for _, tool := range []string{
+		"github.com/Songmu/goxz",
+		"github.com/Songmu/gocredits",
+		"github.com/goreleaser/goreleaser",
+	} {
+		if strings.Contains(string(b), tool) {
+			t.Errorf("tools/go.mod mentions %s; release tools belong in tools/release/go.mod only (AGENTS.md)", tool)
+		}
 	}
 }
 
@@ -412,7 +419,7 @@ func TestWorkflowWritePermissionsAreConfinedToAllowedJobs(t *testing.T) {
 	}
 	// リポジトリへ書けるジョブで、Go の依存やツールを取ってきて走らせる
 	// 兆候。ビルドは release.yml の build ジョブ(contents: read)だけで行う。
-	buildSigns := []string{"actions/setup-go", "goreleaser", "make ", "go build", "go install", "go run", "go tool"}
+	buildSigns := []string{"actions/setup-go", "goreleaser", "goxz", "make ", "go build", "go install", "go run", "go tool"}
 
 	writeRe := regexp.MustCompile(`^\s*([\w-]+):\s*write\b`)
 	topPerm := regexp.MustCompile(`^permissions:\s*(#.*)?$`)

@@ -153,6 +153,9 @@ Release binaries (recommended):
 #                                hokora-client_<version>_linux_<arch>.tar.gz
 ```
 
+The binary is in a directory named after the archive (up to 0.6.0, at the top
+level of the archive).
+
 The archives carry a build provenance attestation (releases after 0.5.3): they
 were built by GitHub Actions from this repository's tag. Check a downloaded
 archive with:

@@ -416,7 +416,7 @@ toolchain go1.27.5
   `go` 行を minor までで比べる
 - **依存が `toolchain` と同じ版を `go` 行に要求すると、go コマンドは
   `toolchain` 行を消す**(`go 1.27.3` と `toolchain go1.27.3` は同じ意味になる
-  ため)。goreleaser は `go` 行に patch まで要求することがあり、そのとき
+  ため)。リリースのツールが `go` 行に patch まで要求することがあり、そのとき
   `tools/release/go.mod` から `toolchain` 行が消える。toolchain 行の無い module の
   処理系は `go` 行の版なので、`make toolchain-check` はそのとき `go` 行を
   toolchain として root と比べる。**root の `toolchain` 行を省いてよい理由には
@@ -435,7 +435,7 @@ toolchain go1.27.5
 | `toolchain` 行、root / `tools/` の `go` 行 | `make toolchain-latest`(go.dev の最新の安定版と突き合わせる)。`.github/workflows/toolchain.yml` が週次と手動実行で回す |
 | root の依存 | Dependabot(`directory: /`) |
 | `tools/` のツール本体(golangci-lint / govulncheck) | Dependabot(`directory: /tools`、`allow` で `dependency-type: all`) |
-| `tools/release/` のツール本体(goreleaser / gocredits) | Dependabot(`directory: /tools/release`、同上) |
+| `tools/release/` のツール本体(goxz / gocredits) | Dependabot(`directory: /tools/release`、同上) |
 | GitHub Actions(`uses:` と `actions.lock`) | Dependabot(`package-ecosystem: github-actions`) |
 
 - **Dependabot は `toolchain` 行を上げない。** Go 本体の更新を Dependabot の
@@ -474,20 +474,24 @@ toolchain go1.27.5
 - `github.com/golangci/golangci-lint/v2/cmd/golangci-lint`
 - `golang.org/x/vuln/cmd/govulncheck`
 
-リリースに使う `github.com/goreleaser/goreleaser/v2` と
+リリースに使う `github.com/Songmu/goxz/cmd/goxz` と
 `github.com/Songmu/gocredits/cmd/gocredits` は、**`tools/release/go.mod`** で固定する。
 repo root で `go tool -modfile=tools/release/go.mod <tool>` として呼ぶ(Makefile の
 `RELEASE_TOOL`。`release.yml` と `tagpr.yml` も同じ形)。`-C tools/release` では呼ばない。
-gocredits が tools/release の依存を読み、goreleaser が tools/release をビルドしようとするため。
-**リリースのたびに版を固定しない goreleaser を取ってこない**(go.sum でハッシュを
-確かめ、Dependabot に版を追わせるため)。**goreleaser を `tools/go.mod` に入れない。**
-同じ module に置くと、goreleaser の依存が MVS で golangci-lint の依存版を引き上げ、
-goreleaser の更新が lint を動かす(一度入れて、viper や prometheus の版が
+gocredits が tools/release の依存を読み、goxz が tools/release をビルドしようとするため。
+**リリースのたびに版を固定しない goxz を取ってこない**(go.sum でハッシュを
+確かめ、Dependabot に版を追わせるため)。**goxz と gocredits を `tools/go.mod` に入れない。**
+同じ module に置くと、リリースのツールの依存が MVS で golangci-lint の依存版を引き上げ、
+リリースのツールの更新が lint を動かす(一度 goreleaser を入れて、viper や prometheus の版が
 動いた)。
 
-**go.mod と go.sum は tidy にしておく。** リリースは tidy しない(`.goreleaser.yaml` の
-`before.hooks` はタグの tree を書き換えない)。CI が `make tidy-check`(root / sdk /
-tools)と `make goreleaser-check`(tools/release)で全 module を確かめる。
+何をビルドするかは `tools/release/goxz.args` に書く(書き方は `scripts/tagpr/README.md` の
+「The Go release workflows」)。**`.goreleaser.yaml` を足さない**(`goxz.args` と両方あると
+ビルドが落ちる)。
+
+**go.mod と go.sum は tidy にしておく。** リリースは tidy しない(タグの tree を
+書き換えない)。CI が `make tidy-check`(root / sdk /
+tools)と `make release-build`(tools/release)で全 module を確かめる。
 
 これらは `go build` の成果物には入らない。**しかし root の `go.mod` に置くと、
 ツールの indirect(200 module 超)が root の go.mod に列挙され、SDK しか
@@ -532,7 +536,7 @@ hokora/
 ├── sdk/                 # 外部から import される Go SDK。**別 module**(依存ゼロ)
 │                        # sdk/LICENSE は root の LICENSE の写し(license_files_test.go が一致を見る)
 ├── tools/               # 開発ツール専用の別 module(golangci-lint / govulncheck)
-│   └── release/         # リリースのツール専用の別 module(goreleaser / gocredits)
+│   └── release/         # リリースのツール専用の別 module(goxz / gocredits)と、ビルドの設定 goxz.args
 ├── CREDITS              # root module の依存(module graph 全体)のライセンス。リリース PR が作り直す(手で直さない)
 ├── scripts/tagpr/       # kan/tagpr-scripts の git subtree。**中を編集しない**(「scripts/tagpr」節)。
 │                        # .tagpr の postVersionCommand(release-prepare.mjs)もここ
@@ -602,7 +606,7 @@ sdk のみ」を不変条件として検査する)。**`cmd/<name>/` を増や�
 | root(`github.com/kan/hokora`) | サーバー本体・クライアントバイナリ | 1.27(最新の minor に追随) |
 | `sdk/` | アプリに配る Go SDK。**依存ゼロ** | **1.24**(低く保つ) |
 | `tools/` | 開発ツール(lint / vuln)。成果物に入らない | 1.27(root と揃える) |
-| `tools/release/` | リリースのツール(goreleaser / gocredits)。成果物に入らない。lint と build list を共有させないため `tools/` と分ける | 1.27(root と揃える。goreleaser が patch まで要求すれば patch 付き) |
+| `tools/release/` | リリースのツール(goxz / gocredits)。成果物に入らない。lint と build list を共有させないため `tools/` と分ける | 1.27(root と揃える。ツールが patch まで要求すれば patch 付き) |
 
 **分離の理由は、利用側の module graph と go 行の強制を切り離すことにある。**
 単一 module だと、SDK しか import していないアプリにも
@@ -717,7 +721,7 @@ git push -f origin vX.Y.Z
 確かめる)。annotated になっていて、`tagpr` ジョブが成功しているのに `release.yml` が
 起動していないときは、`sdk-tag` か `release` のどちらかが落ちている。上の
 「sdk タグが打たれなかったとき」の 2 に従う。マージコミットの run が cancelled なら、
-「リリース手順」の 3 に従う(次の run が再実行する。しなかったときだけ手で再実行する)
+「リリース手順」の 3 に従う(手で再実行する)
 
 番号の方針:
 
@@ -808,17 +812,16 @@ git push -f origin vX.Y.Z
    マージの push で走る tagpr の run が、マージコミットに `vX.Y.Z` と
    `sdk/vX.Y.Z` を打ち、`release.yml` をそのタグで起動する(「リリースはタグが
    2 系統になる」節)。**タグが打たれるまで master へほかの PR をマージしない。**
-   tagpr の run は前の run が終わるまで待ち、待っている run は新しい push の run に
-   置き換えられる(cancelled になる)。置き換えられても、次の run がマージコミットの
-   run を再実行してタグを打たせる(`sdk-tag` と `release` もその run で走る。
-   `scripts/tagpr/README.md` の「The tagpr workflow」)。**次の run が再実行しなかった
-   ときだけ**(マージや run が見つからないという warning が出て、タグが無いまま)、
-   マージコミットの run を `gh run rerun <run-id>` で手で再実行する。どちらの場合も、
+   後の push の run が先に走ると、その run は赤になる。待っているマージの run がタグを
+   打つので、赤い run は再実行しなくてよい(`scripts/tagpr/README.md` の
+   「The tagpr workflow」)。**マージコミットの run が落ちたか、手で取り消されたときは、
+   `gh run rerun <run-id>` で手で再実行する**(落ちたときは原因を直してから)。自動では
+   再実行されない。どの場合も、
    `sdk-tag` が飛ばされず成功したことを確かめる。`sdk-tag` が失敗したときは
    「sdk タグが打たれなかったとき」に、`vX.Y.Z` が annotated でないときは
    「`vX.Y.Z` が annotated になっていないとき」に従う
 
-   置き換えが起きると、版だけ上がったリリース PR が draft で残ることがある。
+   後の push の run が先に走ると、版だけ上がったリリース PR が draft で残ることがある。
    **その PR はマージしない。** タグが打たれた後、成功した run が、コメントを付けて
    閉じる(同じ README の節)。開き直してマージしない
 
@@ -841,8 +844,9 @@ git push -f origin vX.Y.Z
      `CREDITS` が最新か(`make credits-check` と同じ gocredits の呼び方)を確かめる。
      gocredits(依存のコード)は、attestation に署名できるジョブではなくここで走る。
      続く `build` のジョブで、走っている Go が go.mod の toolchain 行(無ければ go 行)と
-     同じかを確かめ、GoReleaser で 4 つのアーカイブと `checksums.txt` を作り、build provenance の
-     attestation を付ける。GoReleaser に token は渡さない
+     同じかを確かめ、goxz(`scripts/tagpr/build-goxz.sh` と `tools/release/goxz.args`)で
+     4 つのアーカイブと `checksums.txt` を作り、build provenance の
+     attestation を付ける。goxz に token は渡さない
    - `release`(`release-go.yml`、`contents: write`): Release を draft で作り、アセットを
      載せてから公開する
 
@@ -852,8 +856,8 @@ git push -f origin vX.Y.Z
 
    **immutable releases を有効にしてある。** 公開した Release のアセットとタグは変えられない
    (Release の削除はできる)。アセットを載せるのは draft の間だけである。**ビルドは
-   再現可能にしてある**(`.goreleaser.yaml` の `-trimpath`、`mod_timestamp`、アーカイブ内の
-   時刻と所有者)。再実行で同じアーカイブができる。GoReleaser の版を上げるとアーカイブの
+   再現可能にしてある**(goxz が `-trimpath` を付け、アーカイブ内の
+   時刻と所有者をそろえる)。再実行で同じアーカイブができる。goxz の版を上げるとアーカイブの
    バイトが変わりうるので、上げるのはリリースの間にする。
 
    Release の本文は `node scripts/tagpr/release-notes.mjs vX.Y.Z` の出力と同じ。
@@ -924,7 +928,7 @@ git push -f origin vX.Y.Z
 - **`tagpr.yml` に `concurrency` を付けない。** run を並べるのは共通の workflow の
   tagpr のジョブ(`cancel-in-progress: false`、group は `tagpr-scripts-release-pr`)。
   呼ぶ側に同じ名前の group を付けると deadlock として止まる。別の名前でも、待っている
-  run を置き換える場所が 2 つに増える
+  マージの run が、後の push の run に取り消されうる
 
 ### GitHub Actions
 
@@ -1009,8 +1013,8 @@ git push -f origin vX.Y.Z
    (test ジョブの `node scripts/tagpr/verify-subtree.mjs` を除く)なので、ここで落ちるものは push
    しても落ちる。**依存を足した / 更新したときは `make vuln` も回す**
    (脆弱性検査は `vuln.yml` に分離してあり、`make all` には含まれない)。
-   **`.goreleaser.yaml` か `tools/release/` を変えたときは `make goreleaser-check` も回す**
-   (ci.yml の goreleaser-check ジョブと同じ。`make all` には含まれない)
+   **`tools/release/` を変えたときは `make release-build` も回す**
+   (ci.yml の release-build ジョブと同じ。`make all` には含まれない)
 2. **コード品質レビュー**を変更差分に対して実行し、指摘を反映する。
    Claude Code なら `/simplify` スキル。他のエージェントでも、
    再利用性・簡潔性・効率・実装の深さを見る同等の工程であればよい
