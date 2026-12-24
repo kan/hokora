@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
 ### Changed
 
 - **The files in a release archive are now in a directory named after the
@@ -436,6 +438,7 @@ what it does not.
   rotation, and incident response.
 - **Release tooling**: reproducible Linux amd64/arm64 builds via GoReleaser.
 
+[0.7.0]: https://github.com/kan/hokora/releases/tag/v0.7.0
 [0.6.0]: https://github.com/kan/hokora/releases/tag/v0.6.0
 [0.5.5]: https://github.com/kan/hokora/releases/tag/v0.5.5
 [0.5.4]: https://github.com/kan/hokora/releases/tag/v0.5.4
