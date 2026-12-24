@@ -15,7 +15,7 @@ SUBMODULES := tools/go.mod tools/release/go.mod sdk/go.mod
 MODULES := . sdk
 
 .PHONY: all build build-client test vet fmt fmt-check lint vuln tidy clean \
-        toolchain-check toolchain-latest docs-check docs-screenshots goreleaser-check \
+        toolchain-check toolchain-latest docs-check docs-screenshots release-build \
         credits credits-check tidy-check
 
 all: toolchain-check fmt-check tidy-check docs-check vet lint test build
@@ -170,18 +170,20 @@ $(BINDIR)/govulncheck: tools/go.mod tools/go.sum
 	$(GO) build -C tools -o ../$(BINDIR)/govulncheck \
 		golang.org/x/vuln/cmd/govulncheck
 
-# リリースのツール(goreleaser / gocredits)。版は tools/release/go.mod で固定し、
+# リリースのツール(goxz / gocredits)。版は tools/release/go.mod で固定し、
 # go.sum でハッシュを確かめる。lint / vuln とは別 module である
 # (tools/release/go.mod の冒頭)。release.yml と tagpr.yml も同じ形で呼ぶ。
 #
 # **-modfile で呼び、repo root で実行する。** -C tools/release で呼ぶと、gocredits
-# が tools/release の依存を読み、goreleaser が tools/release をビルドしようとする。
+# が tools/release の依存を読み、goxz が tools/release をビルドしようとする。
 RELEASE_TOOL := $(GO) tool -modfile=tools/release/go.mod
 
-# .goreleaser.yaml の検査。tools/release の tidy もここで見る(tidy-check の注釈)。
-goreleaser-check:
+# リリースと同じアーカイブを dist/ に作り、tools/release/goxz.args を確かめる。リリースでは
+# kan/tagpr-scripts の build-go.yml が同じスクリプトを走らせる。
+# tools/release の tidy もここで見る(tidy-check の注釈)。
+release-build:
 	$(GO) mod tidy -C tools/release -diff
-	$(RELEASE_TOOL) goreleaser check
+	bash scripts/tagpr/build-goxz.sh v0.0.0
 
 # CREDITS(root module の依存のライセンス。gocredits は module graph の全体を並べるので、
 # バイナリにリンクされる依存より広い。リンクされるものは NOTICE にある)。リリース PR が
@@ -201,10 +203,10 @@ credits-check:
 		|| { rm -f CREDITS.tmp; echo "CREDITS が古い。make credits で作り直す"; exit 1; }
 	@rm -f CREDITS.tmp
 
-# go.mod / go.sum が tidy か。リリース(.goreleaser.yaml の before.hooks)は
-# tidy しないので、し忘れはここで拾う。**tools/release は goreleaser-check で見る。**
-# goreleaser の module graph は重く、make all のたびに読ませないため(CI でも
-# goreleaser-check のジョブが見る)。
+# go.mod / go.sum が tidy か。リリース(build-goxz.sh)は
+# tidy しないので、し忘れはここで拾う。**tools/release は release-build で見る。**
+# リリースのツールの依存を使うのは release-build だけのため(CI でも
+# release-build のジョブが見る)。
 TIDY_MODULES := $(MODULES) tools
 tidy-check:
 	@for m in $(TIDY_MODULES); do $(GO) mod tidy -C $$m -diff || exit 1; done

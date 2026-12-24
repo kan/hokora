@@ -22,8 +22,8 @@ jobs:
         with:
           go-version-file: go.mod
           # tools/go.sum (開発ツール) の変更もキャッシュキーに反映させる。
-          # tools/release/go.sum (goreleaser) は含めない(goreleaser の更新のたびに
-          # キャッシュが外れる)。tools/release は goreleaser-check のジョブが使う。
+          # tools/release/go.sum (リリースのツール) は使わないので含めない。
+          # 使うのは release-build のジョブだけ。
           cache-dependency-path: |
             go.sum
             tools/go.sum
@@ -36,7 +36,7 @@ jobs:
       - name: gofmt
         run: make fmt-check
 
-      # tools/release は下の goreleaser-check のジョブで見る(Makefile の tidy-check)
+      # tools/release は下の release-build のジョブで見る(Makefile の tidy-check)
       - name: go mod tidy
         run: make tidy-check
 
@@ -80,9 +80,10 @@ jobs:
       - name: golangci-lint
         run: make lint
 
-  # .goreleaser.yaml はタグを出すときにしか読まれないので、変更のたびにここで検査する。
-  # goreleaser のビルドは重いので、ほかのジョブと並行に回す。
-  goreleaser-check:
+  # リリース(build-go.yml)と同じスクリプトでアーカイブを作る。tools/release/goxz.args の
+  # 間違いを、タグを打つ前に落とすため(goxz には設定だけを検査するコマンドが無い)。
+  # 2 バイナリ x 2 アーキテクチャのビルドは重いので、ほかのジョブと並行に回す。
+  release-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -91,7 +92,9 @@ jobs:
       - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: tools/release/go.sum
+          cache-dependency-path: |
+            go.sum
+            tools/release/go.sum
       # tools/release の tidy も見る
-      - name: goreleaser check
-        run: make goreleaser-check
+      - name: release-build
+        run: make release-build

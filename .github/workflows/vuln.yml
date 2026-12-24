@@ -41,7 +41,7 @@ jobs:
         with:
           go-version-file: go.mod
           # tools/go.sum (開発ツール) の変更もキャッシュキーに反映させる。
-          # tools/release/go.sum (goreleaser) は使わないので含めない。
+          # tools/release/go.sum (リリースのツール) は使わないので含めない。
           cache-dependency-path: |
             go.sum
             tools/go.sum

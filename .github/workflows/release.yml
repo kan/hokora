@@ -12,9 +12,9 @@ name: release
 #   sdk-tag(この repo) -> build(build-go.yml) -> release(release-go.yml)
 #
 # - build-go.yml がタグと CHANGELOG と CREDITS を確かめ(読み取りだけ)、走っている Go が
-#   go.mod の toolchain 行と同じかを確かめ、GoReleaser で Linux amd64/arm64 の 2 バイナリを
-#   ビルドして attestation を付ける(.goreleaser.yaml)。GORELEASER_CURRENT_TAG にタグを
-#   渡すので、同じコミットの sdk/vX.Y.Z は版に使われない
+#   go.mod の toolchain 行と同じかを確かめ、goxz で Linux amd64/arm64 の 2 バイナリを
+#   ビルドして attestation を付ける(tools/release/goxz.args)。版は起動した ref のタグから
+#   決まるので、同じコミットの sdk/vX.Y.Z は版に使われない
 # - release-go.yml が CHANGELOG の節を本文にして Release を draft で作り、公開する
 on:
   push:
@@ -85,7 +85,7 @@ jobs:
   # (verify-subtree.mjs がこれらの行も照合する)
   build:
     needs: sdk-tag
-    uses: kan/tagpr-scripts/.github/workflows/build-go.yml@be6095beb0c6fe918900c5e1d38f2309e0b94268
+    uses: kan/tagpr-scripts/.github/workflows/build-go.yml@1565578aea2e9f1edd6c32292d782e267e46cadf
     permissions:
       contents: read
       id-token: write           # attestation の署名に使う Sigstore の証明書
@@ -94,7 +94,7 @@ jobs:
 
   release:
     needs: build
-    uses: kan/tagpr-scripts/.github/workflows/release-go.yml@be6095beb0c6fe918900c5e1d38f2309e0b94268
+    uses: kan/tagpr-scripts/.github/workflows/release-go.yml@1565578aea2e9f1edd6c32292d782e267e46cadf
     permissions:
       contents: write  # Release の作成と公開
     with:

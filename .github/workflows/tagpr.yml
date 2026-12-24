@@ -27,13 +27,13 @@ permissions:
 
 # **この workflow に concurrency を付けない。** 共通の workflow の tagpr のジョブが
 # run を 1 つずつ並べる。呼ぶ側に同じ名前の group を付けると GitHub が deadlock として
-# 止め、別の名前でも、待っている run を置き換える場所が 2 つに増える。
+# 止め、別の名前でも、待っているマージの run が後の push の run に取り消されうる。
 jobs:
   tagpr:
     # **SHA は scripts/tagpr/ に取り込んだ tagpr-scripts の commit にする。** subtree を
     # 取り込む PR で一緒に上げる(AGENTS.md「scripts/tagpr」)。別の repo の reusable
     # workflow は actions.lock では固定されず、Dependabot には上げさせない(dependabot.yml)
-    uses: kan/tagpr-scripts/.github/workflows/tagpr.yml@be6095beb0c6fe918900c5e1d38f2309e0b94268
+    uses: kan/tagpr-scripts/.github/workflows/tagpr.yml@1565578aea2e9f1edd6c32292d782e267e46cadf
     # 共通の workflow が使える権限の上限。4 つとも書く。actions: write は共通の
     # workflow の release ジョブの宣言のためで、release-workflow が空なのでそのジョブは
     # 走らない。足りないと、run が始まる前に権限の検査で落ちる
@@ -119,7 +119,7 @@ jobs:
 
   # GITHUB_TOKEN で push したタグではワークフローが起動しないが、
   # workflow_dispatch はこの制約の対象外である。タグを ref にして起動すると
-  # github.ref が refs/tags/vX.Y.Z になり、GoReleaser と release.yml がそれを読む。
+  # github.ref が refs/tags/vX.Y.Z になり、release.yml と共通の workflow がそれを読む。
   #
   # release.yml は sdk/vX.Y.Z が同じコミットにあることを検査するので、
   # sdk-tag の後に起動する。sdk-tag が飛ばされたか失敗したら、このジョブも

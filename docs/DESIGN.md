@@ -1907,7 +1907,7 @@ hokora/
 ├── LICENSE                  # Apache-2.0
 ├── NOTICE / README.md / SECURITY.md
 ├── AGENTS.md                # エージェント向け指示書(CLAUDE.md は @AGENTS.md を import するだけ)
-├── Makefile / .goreleaser.yaml
+├── Makefile
 │
 ├── main.go
 ├── cmd_init.go              # init / gen-key
